@@ -49,5 +49,5 @@ export function createPaymentGatewayAdapter(provider = 'asaas') {
   })
 }
 
-const orderProvider = import.meta.env.VITE_ORDER_PAYMENT_PROVIDER === 'mercadopago' ? 'mercadopago' : 'asaas'
+const orderProvider = import.meta.env?.VITE_ORDER_PAYMENT_PROVIDER === 'mercadopago' ? 'mercadopago' : 'asaas'
 export const paymentGateway = createPaymentGatewayAdapter(orderProvider)
