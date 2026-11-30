@@ -6,8 +6,8 @@ create or replace function public.quote_order(
   p_method text,
   p_note text default '',
   p_accept_terms boolean default false,
-  p_provider text default 'asaas',
-  p_payment_environment text default 'production'
+  p_provider text,
+  p_payment_environment text
 ) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
