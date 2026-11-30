@@ -44,3 +44,25 @@ Apply this migration only after reviewing it against the target project's curren
 - UI to connect/disconnect Mercado Pago from the restaurant dashboard
 
 No real payment should be attempted until those pieces are implemented and sandbox tests pass.
+
+## Checkout Pro e conciliação (implementação em revisão)
+
+- O Checkout Pro clássico usa `POST /checkout/preferences`, token OAuth do vendedor e `marketplace_fee` para a comissão do marketplace.
+- O valor da comissão segue a regra financeira atual do PratoPronto: 5% sobre o subtotal dos itens, sem taxa de entrega.
+- A preferência recebe `external_reference` com o UUID do pedido e `notification_url` com um identificador do pedido para localizar a conta vendedora antes de consultar o pagamento.
+- O webhook valida `x-signature` com HMAC-SHA256 e consulta o pagamento usando o token OAuth do vendedor. Só marca pedido como pago quando status, conta coletora, referência externa, moeda e valor correspondem ao registro local.
+- A conciliação é idempotente por pedido, pagamento e evento. Eventos duplicados não devem criar uma segunda confirmação.
+
+## Secrets adicionais
+
+- `MERCADOPAGO_WEBHOOK_SECRET`: assinatura secreta gerada em Suas integrações → Webhooks.
+- `MERCADOPAGO_WEBHOOK_URL` (opcional): URL pública da Edge Function `mercadopago-webhook`; por padrão usa a URL do projeto Supabase.
+- `APP_PUBLIC_URL=https://prato-pronto-tau.vercel.app`
+- Para testar o checkout pela aplicação, configure `VITE_ORDER_PAYMENT_PROVIDER=mercadopago` no ambiente de preview. Não configure essa variável no deploy de produção antes de concluir homologação.
+
+## Limitações que permanecem
+
+- O estorno Mercado Pago ainda não foi integrado ao fluxo de atendimento. Não aprove estornos reais até existir a rotina idempotente e a conciliação do webhook de refund.
+- A elegibilidade comercial do marketplace/split 1:1 deve ser confirmada pelo Mercado Pago.
+- A integração não foi implantada nem testada contra credenciais de Sandbox. A branch e a PR contêm apenas código para revisão.
+- A mensalidade SaaS de R$ 49,90 permanece no Asaas.
