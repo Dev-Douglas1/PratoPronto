@@ -148,3 +148,77 @@ grant execute on function public.edge_set_mercadopago_preference(uuid,text,text,
 grant execute on function public.edge_lookup_mercadopago_payment(text) to service_role;
 grant execute on function public.edge_record_mercadopago_webhook(text,text,text,jsonb) to service_role;
 grant execute on function public.edge_finish_mercadopago_webhook(text,text,text,text) to service_role;
+
+create or replace function public.edge_set_mercadopago_provider_payment(
+  p_payment_id uuid,p_provider_payment_id text,p_metadata jsonb default '{}'::jsonb
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'Acesso restrito ao backend financeiro.' using errcode='42501';
+  end if;
+  if coalesce(length(p_provider_payment_id),0)<5 then raise exception 'Identificador de pagamento inválido.'; end if;
+  update private.payments set provider_payment_id=p_provider_payment_id,status='awaiting_payment',
+    metadata=coalesce(metadata,'{}'::jsonb)||coalesce(p_metadata,'{}'::jsonb),updated_at=now()
+  where id=p_payment_id and provider='mercadopago'
+    and (provider_payment_id is null or provider_payment_id=p_provider_payment_id);
+  return found;
+end;
+$$;
+
+create or replace function public.edge_mark_mercadopago_order_paid(
+  p_provider_payment_id text,p_amount_cents bigint,p_gateway_fee_cents bigint default 0
+) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare p private.payments; o public.orders; jid uuid;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'Acesso restrito ao backend financeiro.' using errcode='42501';
+  end if;
+  select * into p from private.payments where provider='mercadopago'
+    and provider_payment_id=p_provider_payment_id for update;
+  if p.id is null or p.order_id is null then raise exception 'Pagamento de pedido não encontrado.'; end if;
+  if p_amount_cents<>p.gross_amount_cents then raise exception 'Valor confirmado diverge do pedido.'; end if;
+  if p.status='paid' then return jsonb_build_object('status','paid','duplicate',true); end if;
+  select * into o from public.orders where id=p.order_id for update;
+  if o.id is null or o.payment_method not in ('pix','credit_card') then
+    raise exception 'Pedido incompatível com pagamento online.';
+  end if;
+  update private.payments set status='paid',paid_at=now(),
+    gateway_fee_cents=greatest(0,p_gateway_fee_cents),
+    restaurant_net_cents=greatest(0,gross_amount_cents-platform_commission_cents-greatest(0,p_gateway_fee_cents)),
+    updated_at=now() where id=p.id;
+  update public.orders set payment_status='paid',
+    status=case when status='aguardando_pagamento' then 'confirmado' else status end,
+    data=jsonb_set(jsonb_set(data,'{pagamento,status}','"paid"'::jsonb,true),
+      '{pagamento,referencia}',to_jsonb(p_provider_payment_id),true),
+    updated_at=now() where id=o.id;
+  insert into public.order_events(order_id,data)
+  values(o.id,jsonb_build_object('status','confirmado','kind','payment_received','provider','mercadopago','at',now()));
+  if p.platform_commission_cents>0 then
+    insert into private.financial_journals(event_type,source_type,source_id,idempotency_key,metadata)
+    values('online_order_paid','payment',p.id::text,'mercadopago-order-commission:'||p.id::text,
+      jsonb_build_object('orderId',o.id,'providerPaymentId',p_provider_payment_id,'commissionBaseCents',p.commission_base_cents))
+    on conflict(idempotency_key) do nothing returning id into jid;
+    if jid is not null then
+      insert into private.financial_ledger(journal_id,line_no,account_code,restaurant_id,debit_cents,credit_cents,description)
+      values
+        (jid,1,'mercadopago_split_receivable',o.restaurant_id,p.platform_commission_cents,0,'Comissão de marketplace Mercado Pago'),
+        (jid,2,'platform_commission_revenue',o.restaurant_id,0,p.platform_commission_cents,'Receita de comissão do pedido online');
+    end if;
+    insert into private.payment_splits(payment_id,restaurant_id,recipient_type,provider,provider_recipient_id,
+      amount_cents,status,processing_fee_responsibility)
+    values(p.id,o.restaurant_id,'platform','mercadopago',p.metadata->>'platformAccountId',
+      p.platform_commission_cents,'awaiting_credit','restaurant')
+    on conflict(payment_id,recipient_type) do nothing;
+  end if;
+  return jsonb_build_object('status','paid','duplicate',false);
+end;
+$$;
+
+revoke all on function public.edge_set_mercadopago_provider_payment(uuid,text,jsonb) from public,anon,authenticated;
+revoke all on function public.edge_mark_mercadopago_order_paid(text,bigint,bigint) from public,anon,authenticated;
+grant execute on function public.edge_set_mercadopago_provider_payment(uuid,text,jsonb) to service_role;
+grant execute on function public.edge_mark_mercadopago_order_paid(text,bigint,bigint) to service_role;
