@@ -563,3 +563,69 @@
   .app-screen:not(.profile-page) .search-company-item { grid-template-columns:54px minmax(0,1fr) 18px; gap:10px; }
   .app-screen:not(.profile-page) .search-company-avatar { width:54px; height:54px; border-radius:15px; }
 }
+
+/* Sugestões instantâneas na busca principal, com pratos e lojas relacionados. */
+.app-screen:not(.profile-page) .catalog-search-suggestions {
+  display: grid;
+  gap: 15px;
+  margin: -3px 0 18px;
+  padding: 14px;
+  border: 1px solid rgba(255,235,24,.2);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #1d1d1b, #141414);
+  box-shadow: 0 14px 30px rgba(0,0,0,.24);
+}
+.app-screen:not(.profile-page) .catalog-suggestion-group { display: grid; gap: 8px; }
+.app-screen:not(.profile-page) .catalog-suggestion-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-heading h2 {
+  margin: 0; color: #f8f4df; font-size: .88rem; font-weight: 800;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-heading > span {
+  color: #aaa; font-size: .72rem;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-product,
+.app-screen:not(.profile-page) .catalog-suggestion-company {
+  display: grid; grid-template-columns: 54px minmax(0,1fr) 16px; align-items: center;
+  gap: 11px; min-width: 0; padding: 8px;
+  border: 1px solid #333; border-radius: 13px; background: #20201e;
+  color: inherit; text-decoration: none;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-product > img {
+  width: 54px; height: 54px; border-radius: 11px; object-fit: cover; background: #303030;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-logo {
+  position: relative; display: grid; place-items: center; width: 54px; height: 54px;
+  overflow: hidden; border: 1px solid rgba(255,235,24,.28); border-radius: 14px;
+  background: #342d17; color: var(--yellow); font-size: 1.25rem; font-weight: 850;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-logo img {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-copy {
+  display: grid; gap: 3px; min-width: 0;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-copy strong {
+  overflow: hidden; color: #fff; font-size: .84rem; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-copy small {
+  overflow: hidden; color: #aaa; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-copy b {
+  color: var(--yellow); font-size: .78rem;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-arrow {
+  color: var(--yellow); font-size: 1.35rem; text-align: center;
+}
+.app-screen:not(.profile-page) .catalog-suggestion-product:focus-visible,
+.app-screen:not(.profile-page) .catalog-suggestion-company:focus-visible {
+  outline: 2px solid var(--yellow); outline-offset: 2px;
+}
+.app-screen:not(.profile-page) .catalog-search-status {
+  margin: 2px; color: #bbb; font-size: .82rem; line-height: 1.5;
+}
+.app-screen:not(.profile-page) .catalog-search-clear {
+  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px;
+  background: #303030; color: var(--yellow); font-size: 1.2rem;
+}
