@@ -4,3 +4,7 @@ project_id = "hllvhzzbkjmhxymuwqis"
 # The function validates the one-time OAuth state before exchanging the code.
 [functions.mercadopago-oauth-callback]
 verify_jwt = false
+
+# Mercado Pago posts signed notifications without a Supabase user JWT.
+[functions.mercadopago-webhook]
+verify_jwt = false
