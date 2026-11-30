@@ -18,11 +18,13 @@ Deno.serve(async(request)=>{
   const secret=Deno.env.get("MERCADOPAGO_WEBHOOK_SECRET")||"";
   if(secret.length<16)return json({error:"Webhook Mercado Pago não configurado."},503);
   let body:any;try{const raw=await request.text();if(raw.length>64000)return json({error:"Payload muito grande."},413);body=JSON.parse(raw);}catch{return json({error:"JSON inválido."},400);}
-  const dataId=String(new URL(request.url).searchParams.get("data.id")||body?.data?.id||"").toLowerCase();
+  const requestUrl=new URL(request.url);
+  const dataId=String(requestUrl.searchParams.get("data.id")||body?.data?.id||"").toLowerCase();
+  const orderIdFromNotification=requestUrl.searchParams.get("order_id")||"";
   const signature=request.headers.get("x-signature")||"";
   const requestId=request.headers.get("x-request-id")||"";
   const parts=Object.fromEntries(signature.split(",").map(part=>part.trim().split("=",2)).filter(pair=>pair.length===2));
-  if(!dataId||dataId.length>100||!requestId||requestId.length>200||!parts.ts||!parts.v1)
+  if(!dataId||dataId.length>100||!orderIdFromNotification||!/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(orderIdFromNotification)||!requestId||requestId.length>200||!parts.ts||!parts.v1)
     return json({error:"Assinatura ou identificadores ausentes."},401);
   const manifest="id:"+dataId+";request-id:"+requestId+";ts:"+parts.ts+";";
   const expected=await hmac(secret,manifest);
@@ -40,10 +42,7 @@ Deno.serve(async(request)=>{
       await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"ignored",p_error:null});
       return json({received:true,ignored:true});
     }
-    const paymentResponse=await fetch("https://api.mercadopago.com/v1/payments/"+encodeURIComponent(dataId),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
-    const payment:any=await paymentResponse.json().catch(()=>({}));
-    if(!paymentResponse.ok||!payment.external_reference)throw new Error("Pagamento não encontrado ou sem referência externa.");
-    const orderId=String(payment.external_reference);
+    const orderId=orderIdFromNotification;
     const lookup=await admin.rpc("edge_lookup_mercadopago_order",{p_order_id:orderId});
     if(lookup.error||!lookup.data)throw new Error("Pedido não localizado para conciliação.");
     const local=lookup.data;
