@@ -36,11 +36,11 @@ begin
     select * into p from private.payments where idempotency_key='mercadopago-order:'||o.id::text for update;
     if p.provider_payment_id is not null then
       return jsonb_build_object('paymentId',p.id,'created',false,'inProgress',false,'providerPaymentId',p.provider_payment_id,
-        'preferenceId',p.metadata->>'preferenceId','status',p.status,'amountCents',p.gross_amount_cents);
+        'preferenceId',p.metadata->>'preferenceId','metadata',p.metadata,'status',p.status,'amountCents',p.gross_amount_cents);
     end if;
     if p.metadata ? 'preferenceId' and p.status='awaiting_payment' then
       return jsonb_build_object('paymentId',p.id,'created',false,'inProgress',false,
-        'preferenceId',p.metadata->>'preferenceId','status',p.status,'amountCents',p.gross_amount_cents);
+        'preferenceId',p.metadata->>'preferenceId','metadata',p.metadata,'status',p.status,'amountCents',p.gross_amount_cents);
     end if;
     if p.status in ('pending','failed') then
       update private.payments set status='pending',metadata=metadata-'lastProviderError',updated_at=now() where id=p.id;
@@ -222,3 +222,22 @@ revoke all on function public.edge_set_mercadopago_provider_payment(uuid,text,js
 revoke all on function public.edge_mark_mercadopago_order_paid(text,bigint,bigint) from public,anon,authenticated;
 grant execute on function public.edge_set_mercadopago_provider_payment(uuid,text,jsonb) to service_role;
 grant execute on function public.edge_mark_mercadopago_order_paid(text,bigint,bigint) to service_role;
+
+create or replace function public.edge_lookup_mercadopago_order(p_order_id uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare p private.payments;
+begin
+  if coalesce(auth.jwt()->>'role','')<>'service_role' then
+    raise exception 'Acesso restrito ao backend financeiro.' using errcode='42501';
+  end if;
+  select * into p from private.payments where provider='mercadopago' and order_id=p_order_id limit 1;
+  if p.id is null then return null; end if;
+  return jsonb_build_object('paymentId',p.id,'orderId',p.order_id,'restaurantId',p.restaurant_id,
+    'environment',p.environment,'grossAmountCents',p.gross_amount_cents,'status',p.status,
+    'providerPaymentId',p.provider_payment_id,'preferenceId',p.metadata->>'preferenceId');
+end;
+$$;
+revoke all on function public.edge_lookup_mercadopago_order(uuid) from public,anon,authenticated;
+grant execute on function public.edge_lookup_mercadopago_order(uuid) to service_role;
