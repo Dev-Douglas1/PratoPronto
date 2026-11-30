@@ -34,6 +34,11 @@ begin
     if existing.user_id<>uid or existing.quote_id<>p_quote_id then
       raise exception 'Esta tentativa já pertence a outro pedido.';
     end if;
+    if existing.payment_method in ('pix','credit_card') and existing.payment_status<>'paid'
+       and (coalesce(existing.data#>>'{pagamento,provedor}','asaas')<>p_provider
+         or coalesce(existing.data#>>'{pagamento,ambiente}','production')<>p_payment_environment) then
+      raise exception 'Este pedido já foi iniciado com outro provedor ou ambiente. Não gere uma segunda cobrança; retome pelo provedor original.';
+    end if;
     return jsonb_build_object('orderId',existing.id,'checkoutUrl',null,'status',existing.status,
       'paymentMethod',existing.payment_method,
       'checkoutState',case when existing.payment_method in ('pix','credit_card') and existing.payment_status<>'paid'
