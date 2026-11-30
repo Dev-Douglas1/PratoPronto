@@ -37,7 +37,7 @@ export default function useCatalog(enabled = true) {
       const version = ++requestVersion
       setLoading(true)
       const { data: restaurants, error: restaurantError } = await supabase
-        .from('restaurantes').select('id,slug,nome,ativo').eq('ativo', true).order('nome').limit(100)
+        .from('restaurantes').select('id,slug,nome,ativo,avatar_url').eq('ativo', true).order('nome').limit(100)
       if (restaurantError) throw restaurantError
       if (!alive || version !== requestVersion) return
 
@@ -95,7 +95,6 @@ export default function useCatalog(enabled = true) {
       precoBase: Number(row.price_cents || 0) / 100,
       imagem: row.image_url || '/icons/app-icon.svg',
       categoria: row.category,
-      // Customização de adicionais foi adiada; usar o preço cadastrado do produto.
       personalizavel: false,
       config: row.config || {},
       promocao: promotion,
