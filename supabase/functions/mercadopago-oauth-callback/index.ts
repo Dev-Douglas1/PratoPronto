@@ -33,6 +33,9 @@ Deno.serve(async(request)=>{
     if(!tokenResponse.ok || typeof tokenData.access_token!=="string" || typeof tokenData.refresh_token!=="string" || !tokenData.user_id){
       return page("O Mercado Pago não concluiu a troca do código OAuth. Revise Client ID, Client Secret, Redirect URI e ambiente; depois tente conectar novamente.",502);
     }
+    if(!String(tokenData.scope||"").split(/\\s+/).includes("offline_access")){
+      return page("A aplicação não recebeu a permissão offline_access. Habilite essa permissão no painel Mercado Pago e refaça a conexão; o token atual não foi armazenado.",403);
+    }
     const {data: membership}=await admin.from("restaurant_members").select("role,active")
       .eq("restaurante_id",saved.restaurant_id).eq("profile_id",saved.user_id).eq("active",true).maybeSingle();
     const {data: restaurant}=await admin.from("restaurantes").select("ativo,account_status").eq("id",saved.restaurant_id).maybeSingle();
