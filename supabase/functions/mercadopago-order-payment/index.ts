@@ -63,7 +63,8 @@ Deno.serve(async(request)=>{
     if(!Number.isSafeInteger(amountCents)||amountCents<=0||commissionCents<0||commissionCents>=amountCents)
       return json({error:{message:"Valores do pedido ou da comissão inválidos."}},409);
     const base=Deno.env.get("APP_PUBLIC_URL")||"https://prato-pronto-tau.vercel.app";
-    const notificationUrl=Deno.env.get("MERCADOPAGO_WEBHOOK_URL")||supabaseUrl+"/functions/v1/mercadopago-webhook";
+    const webhookBase=Deno.env.get("MERCADOPAGO_WEBHOOK_URL")||supabaseUrl+"/functions/v1/mercadopago-webhook";
+    const notificationUrl=webhookBase+"?order_id="+encodeURIComponent(orderId);
     const preference={
       items:[{id:orderId,title:"Pedido PratoPronto",description:"Pedido realizado pelo PratoPronto",currency_id:"BRL",quantity:1,unit_price:Number((amountCents/100).toFixed(2))}],
       external_reference:orderId,marketplace_fee:Number((commissionCents/100).toFixed(2)),
