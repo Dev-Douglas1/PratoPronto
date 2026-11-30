@@ -57,13 +57,28 @@ Deno.serve(async(request)=>{
     if(!authPayment.ok||String(authoritative.collector_id)!==String(account.provider_account_id)||
       String(authoritative.external_reference)!==String(local.orderId)||authoritative.currency_id!=="BRL")
       throw new Error("Pagamento não corresponde à conta ou ao pedido registrados.");
+    const amount=cents(authoritative.transaction_amount);
+    if(amount!==Number(local.grossAmountCents))throw new Error("Valor do pagamento diverge do total do pedido.");
+    const providerPaymentId=String(authoritative.id);
+    if(authoritative.status==="charged_back"||authoritative.status==="chargeback"){
+      const chargeback=await admin.rpc("edge_mark_mercadopago_chargeback",{p_provider_payment_id:providerPaymentId,
+        p_payload:{status:authoritative.status,status_detail:authoritative.status_detail||null}});
+      if(chargeback.error)throw new Error("Não foi possível registrar o chargeback.");
+      await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"processed",p_error:null});
+      return json({received:true,chargeback:true});
+    }
+    if(authoritative.status==="refunded"||cents(authoritative.transaction_amount_refunded||0)>=amount){
+      const refunded=await admin.rpc("edge_finalize_mercadopago_refund",{p_order_id:orderId,p_provider_status:"refunded",
+        p_provider_reference:providerPaymentId,p_error:null});
+      if(refunded.error)throw new Error("Não foi possível conciliar o estorno.");
+      await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"processed",p_error:null});
+      return json({received:true,refunded:true});
+    }
     if(authoritative.status!=="approved"){
       await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"processed",p_error:null});
       return json({received:true,paymentStatus:authoritative.status||"unknown"});
     }
-    const amount=cents(authoritative.transaction_amount);
-    if(amount!==Number(local.grossAmountCents))throw new Error("Valor aprovado diverge do total do pedido.");
-    const setPayment=await admin.rpc("edge_set_mercadopago_provider_payment",{p_payment_id:local.paymentId,p_provider_payment_id:String(authoritative.id),
+    const setPayment=await admin.rpc("edge_set_mercadopago_provider_payment",{p_payment_id:local.paymentId,p_provider_payment_id:providerPaymentId,
       p_metadata:{collectorId:String(authoritative.collector_id),paymentStatus:authoritative.status}});
     if(setPayment.error)throw new Error("Não foi possível associar o pagamento ao pedido.");
     const net=authoritative.transaction_details?.net_received_amount;
