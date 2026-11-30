@@ -69,7 +69,7 @@ Deno.serve(async(request)=>{
       items:[{id:orderId,title:"Pedido PratoPronto",description:"Pedido realizado pelo PratoPronto",currency_id:"BRL",quantity:1,unit_price:Number((amountCents/100).toFixed(2))}],
       external_reference:orderId,marketplace_fee:Number((commissionCents/100).toFixed(2)),
       notification_url:notificationUrl,
-      back_urls:{success:base+"/pedido/"+orderId+"?pagamento=sucesso",pending:base+"/pedido/"+orderId+"?pagamento=pendente",failure:base+"/pedido/"+orderId+"?pagamento=falhou"},
+      back_urls:{success:base+"/pedido?orderId="+encodeURIComponent(orderId)+"&pagamento=sucesso",pending:base+"/pedido?orderId="+encodeURIComponent(orderId)+"&pagamento=pendente",failure:base+"/pedido?orderId="+encodeURIComponent(orderId)+"&pagamento=falhou"},
       auto_return:"approved",statement_descriptor:"PRATOPRONTO"
     };
     const response=await fetch("https://api.mercadopago.com/checkout/preferences",{method:"POST",
