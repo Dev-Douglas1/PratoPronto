@@ -15,6 +15,18 @@ async function rpc(name, args = {}) {
   return data
 }
 
+async function invokeOrderRefund(orderId) {
+  const { data: order, error: orderError } = await getSupabase()
+    .from('orders').select('data').eq('id', orderId).maybeSingle()
+  if (orderError || !order) throw new Error('Não foi possível identificar o provedor do pedido.')
+  const provider = order?.data?.pagamento?.provedor
+  const functionName = provider === 'mercadopago' ? 'mercadopago-refund' : 'asaas-refund'
+  const { data, error } = await getSupabase().functions.invoke(functionName, { body: { orderId } })
+  if (error) throw new Error(data?.error?.message || error.message || 'Não foi possível processar o estorno.')
+  if (data?.error?.message) throw new Error(data.error.message)
+  return data
+}
+
 
 export async function callServer(name, data = {}) {
   if (name === 'appQuote') {
@@ -48,18 +60,13 @@ export async function callServer(name, data = {}) {
       p_order_id: data.orderId, p_approve: data.approve === true, p_answer: data.answer,
     })
     if (decision?.requiresGatewayAction) {
-      const { data: gatewayResult, error } = await getSupabase().functions.invoke('asaas-refund', { body: { orderId: data.orderId } })
-      if (error) throw new Error(gatewayResult?.error?.message || error.message || 'Não foi possível processar a solicitação no Asaas.')
-      if (gatewayResult?.error?.message) throw new Error(gatewayResult.error.message)
+      const gatewayResult = await invokeOrderRefund(data.orderId)
       return { ...decision, gatewayResult }
     }
     return decision
   }
   if (name === 'appRetryRefund') {
-    const { data: gatewayResult, error } = await getSupabase().functions.invoke('asaas-refund', { body: { orderId: data.orderId } })
-    if (error) throw new Error(gatewayResult?.error?.message || error.message || 'Não foi possível reprocessar o estorno no Asaas.')
-    if (gatewayResult?.error?.message) throw new Error(gatewayResult.error.message)
-    return gatewayResult
+    return invokeOrderRefund(data.orderId)
   }
   if (name === 'appConfirmManualRefund') {
     return rpc('confirm_manual_refund', { p_order_id: data.orderId, p_proof: data.proof })
