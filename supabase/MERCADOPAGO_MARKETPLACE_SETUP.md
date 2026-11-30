@@ -1,78 +1,88 @@
 # Mercado Pago Marketplace — OAuth (sandbox)
 
-This branch prepares a sandbox-first Mercado Pago Marketplace integration for order payments. Asaas remains the default provider and continues to handle the SaaS subscription of R$ 49.90.
+Esta branch prepara a integração Mercado Pago Marketplace para pagamentos de pedidos em modo Sandbox. O Asaas permanece como provedor padrão e continua responsável pela mensalidade SaaS de R$ 49,90.
 
-## Required Supabase Edge Function secrets
+## Segredos necessários no Supabase
 
-Set these values in Supabase Dashboard → Edge Functions → Secrets:
+Configurar em Supabase Dashboard → Edge Functions → Secrets:
 
 - `MERCADOPAGO_ENVIRONMENT=sandbox`
-- `MERCADOPAGO_CLIENT_ID`: application Client ID / App ID from Mercado Pago Developers
-- `MERCADOPAGO_CLIENT_SECRET`: application Client Secret
+- `MERCADOPAGO_CLIENT_ID`: Client ID / App ID da aplicação Mercado Pago Developers.
+- `MERCADOPAGO_CLIENT_SECRET`: Client Secret da aplicação.
 - `MERCADOPAGO_REDIRECT_URI=https://hllvhzzbkjmhxymuwqis.supabase.co/functions/v1/mercadopago-oauth-callback`
-- `MERCADOPAGO_WEBHOOK_SECRET`: signing secret configured in Mercado Pago Developers.
-- `APP_PUBLIC_URL=https://prato-pronto-tau.vercel.app`
-- `MERCADOPAGO_WEBHOOK_URL` (optional): public webhook function URL; defaults to the Supabase function URL.
+- `MERCADOPAGO_WEBHOOK_SECRET`: chave de assinatura de Webhooks da aplicação.
+- `APP_PUBLIC_URL`: URL pública do frontend de homologação.
+- `MERCADOPAGO_WEBHOOK_URL` (opcional): URL pública do webhook; por padrão usa a URL da Edge Function no Supabase.
 
-For preview-only frontend testing, use `VITE_ORDER_PAYMENT_PROVIDER=mercadopago` and `VITE_MERCADOPAGO_ENVIRONMENT=sandbox`. Keep these variables out of production until sandbox homologation is complete.
+Para testar somente o preview, usar `VITE_ORDER_PAYMENT_PROVIDER=mercadopago` e `VITE_MERCADOPAGO_ENVIRONMENT=sandbox`. Não configurar essas variáveis na produção antes da homologação.
 
-Never put Client Secret, seller Access Tokens, or Refresh Tokens in frontend environment variables or source control.
+Nunca colocar Client Secret, Access Tokens ou Refresh Tokens em variáveis públicas do frontend ou no repositório.
 
-## Mercado Pago Developers application
+## Aplicação Mercado Pago Developers
 
-Crie/edite a aplicação como **Pagamentos online → Checkout Pro → Marketplace** (não como uma integração de vendedor comum). A documentação oficial do Split 1:1 exige conta de vendedor com KYC nível 6 e OAuth de cada vendedor. O checkout deve usar o access token OAuth de cada restaurante e o parâmetro `marketplace_fee`; o Mercado Pago desconta primeiro a tarifa de processamento e depois a comissão do marketplace. A solução 1:1 permite apenas saldo disponível entre contas Mercado Pago.
+Criar/configurar a aplicação como **Pagamentos online → Checkout Pro → Marketplace**, não como integração de vendedor comum.
 
-1. Keep the application in Test while validating.
-2. Register the exact Redirect URI above in application settings.
-3. Enable Authorization Code with PKCE (S256).
-4. Keep the requested redirect URL exactly identical in Mercado Pago and Supabase secrets.
-5. The seller account must meet Mercado Pago Marketplace Split 1:1 prerequisites; the platform account also needs marketplace eligibility.
+1. Manter a aplicação em modo Test durante a homologação.
+2. Cadastrar exatamente a Redirect URI informada acima.
+3. Habilitar Authorization Code com PKCE (S256).
+4. Garantir que a Redirect URI no Mercado Pago e no Supabase seja idêntica.
+5. Confirmar com o Mercado Pago a elegibilidade da conta da plataforma e dos vendedores para Split 1:1. A documentação do produto exige requisitos de cadastro/KYC do vendedor e OAuth individual.
 
-## Functions
+O Checkout Pro usa o token OAuth do restaurante e o parâmetro `marketplace_fee`. A comissão do PratoPronto é calculada em 5% sobre o subtotal dos itens, sem incluir a taxa de entrega. Tarifas de processamento do Mercado Pago continuam sendo custos do meio de pagamento, não custos de infraestrutura.
 
-- `mercadopago-oauth-start`: authenticated owner starts a one-time OAuth authorization.
-- `mercadopago-oauth-callback`: public OAuth redirect endpoint; validates and consumes one-time state, exchanges the code with PKCE, rechecks owner/company status, and stores token JSON in Supabase Vault via the financial RPC.
+## Edge Functions
 
-The callback is intentionally configured with `verify_jwt = false` because Mercado Pago redirects the seller's browser without a Supabase JWT. Its application-level one-time state is mandatory. The start endpoint keeps the default JWT verification enabled.
+- `mercadopago-oauth-start`: inicia OAuth autenticado com state de uso único e PKCE.
+- `mercadopago-oauth-callback`: recebe o redirecionamento público, consome o state, troca o código e armazena credenciais no Vault.
+- `mercadopago-oauth-refresh`: renova tokens.
+- `mercadopago-connection-status`: consulta o estado da conexão.
+- `mercadopago-order-payment`: cria preferência Checkout Pro.
+- `mercadopago-webhook`: valida HMAC e reconcilia pagamentos, estornos e chargebacks.
+- `mercadopago-refund`: processa cancelamento/estorno integral com idempotência.
 
-## Database
+O callback OAuth e o webhook são endpoints públicos por exigência do fluxo externo; ambos devem validar, respectivamente, state de uso único e assinatura HMAC. As demais funções mantêm validação JWT.
 
-Migrations `20261130120000_mercadopago_marketplace_oauth.sql` and `20261130130000_mercadopago_checkout_webhooks.sql` add Mercado Pago provider support, OAuth state storage, Vault token storage, Checkout Pro preference records and webhook reconciliation RPCs. Migration `20261130140000_provider_aware_order_checkout.sql` routes checkout and storefront availability using the selected provider/environment, while retaining Asaas defaults for legacy callers. These migrations have not yet been applied to the linked project.
+## Migrations e validação
 
-Apply this migration only after reviewing it against the target project's current migration state. Do not deploy the functions before the migration and secrets are in place.
+A branch contém seis migrations:
 
-## Included in this branch
+1. `20261130120000_mercadopago_marketplace_oauth.sql`
+2. `20261130130000_mercadopago_checkout_webhooks.sql`
+3. `20261130140000_provider_aware_order_checkout.sql`
+4. `20261130150000_provider_aware_order_quote.sql`
+5. `20261130160000_mercadopago_refunds_chargebacks.sql`
+6. `20261130170000_mercadopago_chargeback_lifecycle.sql`
 
-- OAuth connection panel in restaurant settings.
-- Checkout Pro preference creation with `marketplace_fee`.
-- HMAC webhook validation and payment reconciliation.
-- Seller token refresh and storage in Supabase Vault.
-- Provider-aware checkout and storefront migration.
+A suíte de migrations aplica as seis em PostgreSQL isolado (PGlite), usando fixtures das tabelas e constraints financeiras. O workflow de validação da PR também executa testes do frontend, verificação de segredos, build e checagem de tipos das Edge Functions.
 
-## Configuração de Webhooks no Mercado Pago
+**As migrations ainda não foram aplicadas ao projeto Supabase conectado.** O projeto conectado contém dados e funções do Asaas e não deve ser alterado para homologar o Mercado Pago. Não aplicar migrations nem publicar funções nele enquanto não houver um projeto/ambiente Sandbox separado.
 
-Configure o endpoint `https://hllvhzzbkjmhxymuwqis.supabase.co/functions/v1/mercadopago-webhook` na aplicação Marketplace e habilite os eventos `payment` e `topic_chargebacks_wh`. O evento de chargeback é consultado em `/v1/chargebacks/{id}` usando o token OAuth do vendedor e o `X-Caller-Id`; o `coverage_applied` determina se a contestação foi ganha, perdida ou continua aberta. A assinatura deve ser a chave secreta de Webhooks da mesma aplicação.
+## Webhooks
 
-## Still required before production
+Cadastrar na aplicação Marketplace:
 
-- Homologar estornos e ciclo de chargeback com contas de teste.
-- Sandbox end-to-end tests with an authorized seller and buyer account.
-- Confirm Marketplace/Split 1:1 eligibility with Mercado Pago.
-- Apply migrations and deploy functions only after SQL validation and secret configuration.
+`https://hllvhzzbkjmhxymuwqis.supabase.co/functions/v1/mercadopago-webhook`
 
-No real payment should be attempted until those pieces are implemented and sandbox tests pass.
+Habilitar os eventos `payment` e `topic_chargebacks_wh`. O evento de chargeback é consultado em `/v1/chargebacks/{id}` com o token OAuth do vendedor e o `X-Caller-Id`; o campo `coverage_applied` informa o resultado de cobertura. A chave secreta de Webhooks deve pertencer à mesma aplicação.
 
-## Checkout Pro e conciliação (implementação em revisão)
+## Implementado no código, ainda sem homologação externa
 
-- O Checkout Pro clássico usa `POST /checkout/preferences`, token OAuth do vendedor e `marketplace_fee` para a comissão do marketplace.
-- O valor da comissão segue a regra financeira atual do PratoPronto: 5% sobre o subtotal dos itens, sem taxa de entrega.
-- A preferência recebe `external_reference` com o UUID do pedido e `notification_url` com um identificador do pedido para localizar a conta vendedora antes de consultar o pagamento.
-- O webhook valida `x-signature` com HMAC-SHA256 e consulta o pagamento usando o token OAuth do vendedor. Só marca pedido como pago quando status, conta coletora, referência externa, moeda e valor correspondem ao registro local.
-- A conciliação é idempotente por pedido, pagamento e evento. Eventos duplicados não devem criar uma segunda confirmação.
+- OAuth por restaurante, state de uso único, PKCE S256, Vault e renovação de token.
+- Checkout Pro com `marketplace_fee`.
+- Webhook HMAC e conciliação idempotente de pagamentos.
+- Preparação/finalização de estornos integrais.
+- Registro e ciclo de chargeback (aberto, ganho ou perdido).
+- Bloqueio de troca de provedor/ambiente com pedido pendente.
+- Asaas preservado como padrão e para assinaturas SaaS.
 
-## Limitações que permanecem
+O código de estorno e chargeback está implementado, mas ainda não foi validado com respostas reais da API do Mercado Pago em Sandbox. Não considerar a integração financeira homologada até executar os fluxos ponta a ponta com contas de teste autorizadas.
 
-- O estorno Mercado Pago ainda não foi integrado ao fluxo de atendimento. Não aprove estornos reais até existir a rotina idempotente e a conciliação do webhook de refund.
-- A elegibilidade comercial do marketplace/split 1:1 deve ser confirmada pelo Mercado Pago. Para Split 1:1, a documentação oficial exige conta de vendedor com KYC nível 6, aplicação configurada como Marketplace e OAuth; a comissão de marketplace é aplicada após a taxa do Mercado Pago. Em reembolsos, o valor é debitado proporcionalmente do vendedor e do marketplace, e o vendedor precisa ter saldo suficiente para a parte dele.
-- A integração não foi implantada nem testada contra credenciais de Sandbox. A branch e a PR contêm apenas código para revisão.
-- A mensalidade SaaS de R$ 49,90 permanece no Asaas.
+## Pendências externas antes de habilitar pagamentos
+
+- Obter Client ID, Client Secret e Webhook secret da aplicação de teste.
+- Configurar os segredos no projeto Supabase de homologação.
+- Conectar uma conta vendedora Sandbox por OAuth e executar testes de Pix, cartão, webhook, estorno e chargeback.
+- Confirmar a habilitação de Marketplace/Split 1:1 com o Mercado Pago.
+- Conciliar os valores efetivos de tarifa, comissão, repasse e reversão.
+
+Nenhuma cobrança real deve ser feita durante esta etapa.
