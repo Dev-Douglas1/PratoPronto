@@ -25,6 +25,8 @@ export async function callServer(name, data = {}) {
       p_method: data.method,
       p_note: data.note || '',
       p_accept_terms: data.acceptTerms === true,
+      p_provider: orderPaymentProvider,
+      p_payment_environment: storefrontPaymentEnvironment,
     })
   }
   if (name === 'appCheckout') {
