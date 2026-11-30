@@ -1,7 +1,6 @@
 # Mercado Pago Marketplace — OAuth (sandbox)
 
-This branch introduces the first isolated step of the Mercado Pago marketplace migration.
-It does not replace or disable Asaas, and it does not enable order checkout yet.
+This branch prepares a sandbox-first Mercado Pago Marketplace integration for order payments. Asaas remains the default provider and continues to handle the SaaS subscription of R$ 49.90.
 
 ## Required Supabase Edge Function secrets
 
@@ -11,6 +10,11 @@ Set these values in Supabase Dashboard → Edge Functions → Secrets:
 - `MERCADOPAGO_CLIENT_ID`: application Client ID / App ID from Mercado Pago Developers
 - `MERCADOPAGO_CLIENT_SECRET`: application Client Secret
 - `MERCADOPAGO_REDIRECT_URI=https://hllvhzzbkjmhxymuwqis.supabase.co/functions/v1/mercadopago-oauth-callback`
+- `MERCADOPAGO_WEBHOOK_SECRET`: signing secret configured in Mercado Pago Developers.
+- `APP_PUBLIC_URL=https://prato-pronto-tau.vercel.app`
+- `MERCADOPAGO_WEBHOOK_URL` (optional): public webhook function URL; defaults to the Supabase function URL.
+
+For preview-only frontend testing, use `VITE_ORDER_PAYMENT_PROVIDER=mercadopago` and `VITE_MERCADOPAGO_ENVIRONMENT=sandbox`. Keep these variables out of production until sandbox homologation is complete.
 
 Never put Client Secret, seller Access Tokens, or Refresh Tokens in frontend environment variables or source control.
 
@@ -31,17 +35,24 @@ The callback is intentionally configured with `verify_jwt = false` because Merca
 
 ## Database
 
-Migration `20261130120000_mercadopago_marketplace_oauth.sql` adds Mercado Pago to the existing provider constraints, creates a private one-time OAuth state table, and extends the Vault RPC. It is additive and preserves Asaas records.
+Migrations `20261130120000_mercadopago_marketplace_oauth.sql` and `20261130130000_mercadopago_checkout_webhooks.sql` add Mercado Pago provider support, OAuth state storage, Vault token storage, Checkout Pro preference records and webhook reconciliation RPCs. Migration `20261130140000_provider_aware_order_checkout.sql` routes checkout and storefront availability using the selected provider/environment, while retaining Asaas defaults for legacy callers. These migrations have not yet been applied to the linked project.
 
 Apply this migration only after reviewing it against the target project's current migration state. Do not deploy the functions before the migration and secrets are in place.
 
-## Not implemented in this phase
+## Included in this branch
 
-- Checkout Pro preference creation and `marketplace_fee`
-- Mercado Pago payment webhook signature validation and reconciliation
-- Seller token refresh/revocation lifecycle
-- Refunds and financial ledger reconciliation
-- UI to connect/disconnect Mercado Pago from the restaurant dashboard
+- OAuth connection panel in restaurant settings.
+- Checkout Pro preference creation with `marketplace_fee`.
+- HMAC webhook validation and payment reconciliation.
+- Seller token refresh and storage in Supabase Vault.
+- Provider-aware checkout and storefront migration.
+
+## Still required before production
+
+- Refund endpoint and refund/chargeback webhook reconciliation.
+- Sandbox end-to-end tests with an authorized seller and buyer account.
+- Confirm Marketplace/Split 1:1 eligibility with Mercado Pago.
+- Apply migrations and deploy functions only after SQL validation and secret configuration.
 
 No real payment should be attempted until those pieces are implemented and sandbox tests pass.
 
@@ -52,13 +63,6 @@ No real payment should be attempted until those pieces are implemented and sandb
 - A preferência recebe `external_reference` com o UUID do pedido e `notification_url` com um identificador do pedido para localizar a conta vendedora antes de consultar o pagamento.
 - O webhook valida `x-signature` com HMAC-SHA256 e consulta o pagamento usando o token OAuth do vendedor. Só marca pedido como pago quando status, conta coletora, referência externa, moeda e valor correspondem ao registro local.
 - A conciliação é idempotente por pedido, pagamento e evento. Eventos duplicados não devem criar uma segunda confirmação.
-
-## Secrets adicionais
-
-- `MERCADOPAGO_WEBHOOK_SECRET`: assinatura secreta gerada em Suas integrações → Webhooks.
-- `MERCADOPAGO_WEBHOOK_URL` (opcional): URL pública da Edge Function `mercadopago-webhook`; por padrão usa a URL do projeto Supabase.
-- `APP_PUBLIC_URL=https://prato-pronto-tau.vercel.app`
-- Para testar o checkout pela aplicação, configure `VITE_ORDER_PAYMENT_PROVIDER=mercadopago` no ambiente de preview. Não configure essa variável no deploy de produção antes de concluir homologação.
 
 ## Limitações que permanecem
 
