@@ -3,12 +3,27 @@ import { getSupabase, supabaseConfigured } from '../lib/supabase.js'
 import { criarErroSupabase } from '../utils/supabaseError.js'
 import { paymentGateway } from './paymentGateway.js'
 
-const storefrontPaymentEnvironment = import.meta.env.VITE_ASAAS_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production'
+const orderPaymentProvider = import.meta.env.VITE_ORDER_PAYMENT_PROVIDER === 'mercadopago' ? 'mercadopago' : 'asaas'
+const storefrontPaymentEnvironment = orderPaymentProvider === 'mercadopago'
+  ? (import.meta.env.VITE_MERCADOPAGO_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production')
+  : (import.meta.env.VITE_ASAAS_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production')
 
 async function rpc(name, args = {}) {
   if (!supabaseConfigured) throw new Error('O Supabase ainda não foi configurado.')
   const { data, error } = await getSupabase().rpc(name, args)
   if (error) throw criarErroSupabase(error)
+  return data
+}
+
+async function invokeOrderRefund(orderId) {
+  const { data: order, error: orderError } = await getSupabase()
+    .from('orders').select('data').eq('id', orderId).maybeSingle()
+  if (orderError || !order) throw new Error('Não foi possível identificar o provedor do pedido.')
+  const provider = order?.data?.pagamento?.provedor
+  const functionName = provider === 'mercadopago' ? 'mercadopago-refund' : 'asaas-refund'
+  const { data, error } = await getSupabase().functions.invoke(functionName, { body: { orderId } })
+  if (error) throw new Error(data?.error?.message || error.message || 'Não foi possível processar o estorno.')
+  if (data?.error?.message) throw new Error(data.error.message)
   return data
 }
 
@@ -22,10 +37,17 @@ export async function callServer(name, data = {}) {
       p_method: data.method,
       p_note: data.note || '',
       p_accept_terms: data.acceptTerms === true,
+      p_provider: orderPaymentProvider,
+      p_payment_environment: storefrontPaymentEnvironment,
     })
   }
   if (name === 'appCheckout') {
-    const order = await rpc('checkout_order', { p_quote_id: data.quoteId, p_request_id: data.requestId })
+    const order = await rpc('checkout_order', {
+      p_quote_id: data.quoteId,
+      p_request_id: data.requestId,
+      p_provider: orderPaymentProvider,
+      p_payment_environment: storefrontPaymentEnvironment,
+    })
     if (['pix', 'credit_card'].includes(order?.paymentMethod) && order?.checkoutState === 'awaiting_payment') {
       return { ...order, ...await paymentGateway.createOrderPayment(order.orderId) }
     }
@@ -38,23 +60,18 @@ export async function callServer(name, data = {}) {
       p_order_id: data.orderId, p_approve: data.approve === true, p_answer: data.answer,
     })
     if (decision?.requiresGatewayAction) {
-      const { data: gatewayResult, error } = await getSupabase().functions.invoke('asaas-refund', { body: { orderId: data.orderId } })
-      if (error) throw new Error(gatewayResult?.error?.message || error.message || 'Não foi possível processar a solicitação no Asaas.')
-      if (gatewayResult?.error?.message) throw new Error(gatewayResult.error.message)
+      const gatewayResult = await invokeOrderRefund(data.orderId)
       return { ...decision, gatewayResult }
     }
     return decision
   }
   if (name === 'appRetryRefund') {
-    const { data: gatewayResult, error } = await getSupabase().functions.invoke('asaas-refund', { body: { orderId: data.orderId } })
-    if (error) throw new Error(gatewayResult?.error?.message || error.message || 'Não foi possível reprocessar o estorno no Asaas.')
-    if (gatewayResult?.error?.message) throw new Error(gatewayResult.error.message)
-    return gatewayResult
+    return invokeOrderRefund(data.orderId)
   }
   if (name === 'appConfirmManualRefund') {
     return rpc('confirm_manual_refund', { p_order_id: data.orderId, p_proof: data.proof })
   }
-  if (name === 'appStorefront') return rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment })
+  if (name === 'appStorefront') return rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment, p_provider: orderPaymentProvider })
   if (name === 'appMyCompanies') {
     const rows = await rpc('my_restaurants')
     return (rows || []).map(row => ({
@@ -88,10 +105,10 @@ export async function callServer(name, data = {}) {
     return rpc('save_restaurant_settings', { p_restaurant_slug: companyId, p_data: settings })
   }
   if (name === 'appReadiness') {
-    const store = await rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment })
+    const store = await rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment, p_provider: orderPaymentProvider })
     return {
       companyId: data.companyId || 'pratopronto',
-      environment: 'production',
+      environment: storefrontPaymentEnvironment,
       liveEnabled: true,
       appCheck: true,
       paymentSecrets: ['pix', 'credit_card'].some(method => store?.methods?.includes(method)),
@@ -146,6 +163,6 @@ export function cartItems(lista) {
 export function checkoutUrl(value) {
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' && ['www.asaas.com','asaas.com','sandbox.asaas.com','www.asaas.com.br','asaas.com.br'].includes(url.hostname) && !url.username && !url.password ? url.href : null
+    return url.protocol === 'https:' && ['www.asaas.com','asaas.com','sandbox.asaas.com','www.asaas.com.br','asaas.com.br','www.mercadopago.com.br','mercadopago.com.br','www.mercadopago.com','mercadopago.com'].includes(url.hostname) && !url.username && !url.password ? url.href : null
   } catch { return null }
 }

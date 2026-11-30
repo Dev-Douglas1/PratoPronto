@@ -1,0 +1,42 @@
+name: Mercado Pago integration validation
+
+on:
+  pull_request:
+    branches: [recovery/reconciled-migrations]
+  push:
+    branches: [feature/mercadopago-marketplace-sandbox]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run check:secrets
+      - run: npm run build
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Mercado Pago Edge Functions
+        run: |
+          deno check supabase/functions/mercadopago-connection-status/index.ts
+          deno check supabase/functions/mercadopago-oauth-start/index.ts
+          deno check supabase/functions/mercadopago-oauth-callback/index.ts
+          deno check supabase/functions/mercadopago-oauth-refresh/index.ts
+          deno check supabase/functions/mercadopago-order-payment/index.ts
+          deno check supabase/functions/mercadopago-refund/index.ts
+          deno check supabase/functions/mercadopago-webhook/index.ts
