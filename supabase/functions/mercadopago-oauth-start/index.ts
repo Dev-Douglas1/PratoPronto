@@ -44,7 +44,7 @@ Deno.serve(async (request) => {
       p_environment:environment,p_code_verifier:verifier
     });
     if (stateError) return json({error:{message:"Não foi possível iniciar a autorização segura."}},503);
-    const url=new URL("https://auth.mercadopago.com/authorization");
+    const url=new URL("https://auth.mercadopago.com.br/authorization");
     url.searchParams.set("client_id",clientId);
     url.searchParams.set("response_type","code");
     url.searchParams.set("platform_id","mp");
