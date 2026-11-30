@@ -33,7 +33,7 @@ Deno.serve(async(request)=>{
     if(!tokenResponse.ok || typeof tokenData.access_token!=="string" || typeof tokenData.refresh_token!=="string" || !tokenData.user_id){
       return page("O Mercado Pago não concluiu a troca do código OAuth. Revise Client ID, Client Secret, Redirect URI e ambiente; depois tente conectar novamente.",502);
     }
-    const credentials=JSON.stringify({
+    const {data: membership}=await admin.from("restaurant_members").select("role,active")\n      .eq("restaurante_id",saved.restaurant_id).eq("profile_id",saved.user_id).eq("active",true).maybeSingle();\n    const {data: restaurant}=await admin.from("restaurantes").select("ativo,account_status").eq("id",saved.restaurant_id).maybeSingle();\n    if(!membership || membership.role!=="owner" || !restaurant || restaurant.ativo!==true || restaurant.account_status!=="active"){\n      return page("A permissão do proprietário ou a situação da empresa mudou durante a autorização. A conta não foi conectada.",403);\n    }\n    const credentials=JSON.stringify({
       access_token:tokenData.access_token,refresh_token:tokenData.refresh_token,
       public_key:tokenData.public_key||null,user_id:String(tokenData.user_id),
       expires_in:Number(tokenData.expires_in||0),obtained_at:new Date().toISOString()
