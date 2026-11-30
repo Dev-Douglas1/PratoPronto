@@ -24,7 +24,7 @@ export function isDessert(product) {
 export function matchesProductSearch(product, query) {
   const needle = normalizeSearch(query)
   if (!needle) return true
-  return [product?.nome, product?.name, product?.descricao, product?.description, product?.companyName]
+  return [product?.nome, product?.name, product?.descricao, product?.description, product?.categoria, product?.category, product?.companyName]
     .some(value => normalizeSearch(value).includes(needle))
 }
 
