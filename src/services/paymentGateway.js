@@ -12,6 +12,11 @@ import { getSupabase } from '../lib/supabase.js'
  */
 
 const providers = {
+  mercadopago: {
+    orderPayment: 'mercadopago-order-payment',
+    subscription: 'asaas-subscription',
+    registerReceiver: 'asaas-register-account',
+  },
   asaas: {
     orderPayment: 'asaas-order-payment',
     subscription: 'asaas-subscription',
@@ -44,4 +49,5 @@ export function createPaymentGatewayAdapter(provider = 'asaas') {
   })
 }
 
-export const paymentGateway = createPaymentGatewayAdapter('asaas')
+const orderProvider = import.meta.env.VITE_ORDER_PAYMENT_PROVIDER === 'mercadopago' ? 'mercadopago' : 'asaas'
+export const paymentGateway = createPaymentGatewayAdapter(orderProvider)
