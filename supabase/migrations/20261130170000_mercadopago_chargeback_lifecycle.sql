@@ -50,8 +50,8 @@ begin
     else
       insert into private.financial_ledger(journal_id,line_no,account_code,restaurant_id,debit_cents,credit_cents,description)
       values
-        (jid,1,'chargeback_expense',p.restaurant_id,p.gross_amount_cents,0,'Chargeback perdido Mercado Pago'),
-        (jid,2,'mercadopago_receivable',p.restaurant_id,0,p.gross_amount_cents,'Baixa de valor contestado Mercado Pago');
+        (jid,1,'chargeback_expense',p.restaurant_id,p.gross_amount_cents,0,'Reclassificação de chargeback perdido Mercado Pago'),
+        (jid,2,'chargeback_loss',p.restaurant_id,0,p.gross_amount_cents,'Baixa da provisão de chargeback Mercado Pago');
     end if;
   end if;
   return jsonb_build_object('status',target_status,'outcome',p_outcome,'duplicate',false);
