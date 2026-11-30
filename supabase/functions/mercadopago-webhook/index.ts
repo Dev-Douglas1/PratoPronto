@@ -1,0 +1,82 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+
+const supabaseUrl=Deno.env.get("SUPABASE_URL")!;
+const serviceRoleKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const admin=createClient(supabaseUrl,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
+const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type, x-signature, x-request-id","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+const equal=(a:string,b:string)=>{if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;};
+async function hmac(secret:string,message:string){
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)))).map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+const cents=(v:unknown)=>{const n=Number(v);if(!Number.isFinite(n)||n<0)throw new Error("Valor do pagamento inválido.");return Math.round(n*100);};
+
+Deno.serve(async(request)=>{
+  if(request.method==="OPTIONS")return new Response(null,{headers});
+  if(request.method!=="POST")return json({error:"Use POST."},405);
+  const secret=Deno.env.get("MERCADOPAGO_WEBHOOK_SECRET")||"";
+  if(secret.length<16)return json({error:"Webhook Mercado Pago não configurado."},503);
+  let body:any;try{const raw=await request.text();if(raw.length>64000)return json({error:"Payload muito grande."},413);body=JSON.parse(raw);}catch{return json({error:"JSON inválido."},400);}
+  const dataId=String(new URL(request.url).searchParams.get("data.id")||body?.data?.id||"").toLowerCase();
+  const signature=request.headers.get("x-signature")||"";
+  const requestId=request.headers.get("x-request-id")||"";
+  const parts=Object.fromEntries(signature.split(",").map(part=>part.trim().split("=",2)).filter(pair=>pair.length===2));
+  if(!dataId||dataId.length>100||!requestId||requestId.length>200||!parts.ts||!parts.v1)
+    return json({error:"Assinatura ou identificadores ausentes."},401);
+  const manifest="id:"+dataId+";request-id:"+requestId+";ts:"+parts.ts+";";
+  const expected=await hmac(secret,manifest);
+  if(!equal(expected,parts.v1.toLowerCase()))return json({error:"Assinatura inválida."},401);
+  const environment=Deno.env.get("MERCADOPAGO_ENVIRONMENT")||"";
+  if(!["sandbox","production"].includes(environment))return json({error:"Ambiente não configurado."},503);
+  const eventId=requestId+":"+dataId;
+  const eventType=String(body?.type||body?.topic||"unknown").slice(0,100);
+  const recorded=await admin.rpc("edge_record_mercadopago_webhook",{p_event_id:eventId,p_event_type:eventType,p_environment:environment,
+    p_payload:{type:eventType,action:typeof body?.action==="string"?body.action:null,dataId}});
+  if(recorded.error)return json({error:"Não foi possível registrar o evento."},500);
+  if(recorded.data===false)return json({received:true,duplicate:true});
+  try{
+    if(eventType!=="payment"&&body?.topic!=="payment"){
+      await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"ignored",p_error:null});
+      return json({received:true,ignored:true});
+    }
+    const paymentResponse=await fetch("https://api.mercadopago.com/v1/payments/"+encodeURIComponent(dataId),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+    const payment:any=await paymentResponse.json().catch(()=>({}));
+    if(!paymentResponse.ok||!payment.external_reference)throw new Error("Pagamento não encontrado ou sem referência externa.");
+    const orderId=String(payment.external_reference);
+    const lookup=await admin.rpc("edge_lookup_mercadopago_order",{p_order_id:orderId});
+    if(lookup.error||!lookup.data)throw new Error("Pedido não localizado para conciliação.");
+    const local=lookup.data;
+    if(local.environment!==environment)throw new Error("Ambiente do pagamento diverge do ambiente configurado.");
+    const {data:rows,error:secretError}=await admin.rpc("edge_get_gateway_secret",{p_restaurant_id:local.restaurantId,p_provider:"mercadopago",p_environment:environment});
+    if(secretError)throw new Error("Não foi possível recuperar a conta conectada.");
+    const account=Array.isArray(rows)?rows[0]:rows;
+    let credentials:any;try{credentials=JSON.parse(account?.api_key||"");}catch{throw new Error("Credenciais OAuth inválidas.");}
+    const authPayment=await fetch("https://api.mercadopago.com/v1/payments/"+encodeURIComponent(dataId),{
+      headers:{Authorization:"Bearer "+credentials.access_token,Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+    const authoritative:any=await authPayment.json().catch(()=>({}));
+    if(!authPayment.ok||String(authoritative.collector_id)!==String(account.provider_account_id)||
+      String(authoritative.external_reference)!==String(local.orderId)||authoritative.currency_id!=="BRL")
+      throw new Error("Pagamento não corresponde à conta ou ao pedido registrados.");
+    if(authoritative.status!=="approved"){
+      await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"processed",p_error:null});
+      return json({received:true,paymentStatus:authoritative.status||"unknown"});
+    }
+    const amount=cents(authoritative.transaction_amount);
+    if(amount!==Number(local.grossAmountCents))throw new Error("Valor aprovado diverge do total do pedido.");
+    const setPayment=await admin.rpc("edge_set_mercadopago_provider_payment",{p_payment_id:local.paymentId,p_provider_payment_id:String(authoritative.id),
+      p_metadata:{collectorId:String(authoritative.collector_id),paymentStatus:authoritative.status}});
+    if(setPayment.error)throw new Error("Não foi possível associar o pagamento ao pedido.");
+    const net=authoritative.transaction_details?.net_received_amount;
+    const netCents=net==null?amount:cents(net);
+    const gatewayFee=Math.max(0,amount-netCents-Number(local.commissionCents||0));
+    const marked=await admin.rpc("edge_mark_mercadopago_order_paid",{p_provider_payment_id:String(authoritative.id),p_amount_cents:amount,p_gateway_fee_cents:gatewayFee});
+    if(marked.error)throw new Error("Não foi possível confirmar o pagamento no PratoPronto.");
+    await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"processed",p_error:null});
+    return json({received:true,processed:true});
+  }catch(error){
+    const message=error instanceof Error?error.message:"Falha na conciliação.";
+    await admin.rpc("edge_finish_mercadopago_webhook",{p_event_id:eventId,p_environment:environment,p_status:"failed",p_error:message});
+    return json({error:"Evento recebido, mas a conciliação falhou. O Mercado Pago poderá reenviar."},500);
+  }
+});
