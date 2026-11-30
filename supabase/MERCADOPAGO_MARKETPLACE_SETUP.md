@@ -20,6 +20,8 @@ Never put Client Secret, seller Access Tokens, or Refresh Tokens in frontend env
 
 ## Mercado Pago Developers application
 
+Crie/edite a aplicação como **Pagamentos online → Checkout Pro → Marketplace** (não como uma integração de vendedor comum). A documentação oficial do Split 1:1 exige conta de vendedor com KYC nível 6 e OAuth de cada vendedor. O checkout deve usar o access token OAuth de cada restaurante e o parâmetro `marketplace_fee`; o Mercado Pago desconta primeiro a tarifa de processamento e depois a comissão do marketplace. A solução 1:1 permite apenas saldo disponível entre contas Mercado Pago.
+
 1. Keep the application in Test while validating.
 2. Register the exact Redirect URI above in application settings.
 3. Enable Authorization Code with PKCE (S256).
