@@ -1,13 +1,15 @@
 -- Make quote validation provider-aware as well; otherwise the quote RPC
 -- still rejects Mercado Pago before checkout_order can select it.
+-- Replace the legacy five-argument signature; trailing defaults preserve its callers.
+drop function if exists public.quote_order(text,jsonb,text,text,boolean);
 create or replace function public.quote_order(
   p_restaurant_slug text,
   p_items jsonb,
   p_method text,
   p_note text default '',
   p_accept_terms boolean default false,
-  p_provider text,
-  p_payment_environment text
+  p_provider text default 'asaas',
+  p_payment_environment text default 'production'
 ) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
