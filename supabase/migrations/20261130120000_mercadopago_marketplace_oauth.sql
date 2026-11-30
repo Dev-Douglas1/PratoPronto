@@ -98,8 +98,12 @@ begin
   if p_provider='asaas' and coalesce(length(trim(p_api_key)),0)<20 then
     raise exception 'A chave da subconta Asaas é obrigatória.';
   end if;
-  if p_provider='mercadopago' and coalesce(length(trim(p_api_key)),0)<20 then
-    raise exception 'Tokens OAuth do Mercado Pago são obrigatórios.';
+  if p_provider='mercadopago' and (
+    coalesce(length(trim(p_api_key)),0)<40
+    or coalesce(p_provider_account_id,'')=''
+    or coalesce(p_metadata->>'tokenType','') not in ('Bearer','bearer')
+  ) then
+    raise exception 'Credenciais OAuth Mercado Pago inválidas.';
   end if;
   v_secret_name := 'pratopronto:'||p_provider||':'||p_environment||':'||p_restaurant_id::text;
   select a.id,a.vault_secret_id into v_account_id,v_secret_id
