@@ -3,7 +3,10 @@ import { getSupabase, supabaseConfigured } from '../lib/supabase.js'
 import { criarErroSupabase } from '../utils/supabaseError.js'
 import { paymentGateway } from './paymentGateway.js'
 
-const storefrontPaymentEnvironment = import.meta.env.VITE_ASAAS_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production'
+const orderPaymentProvider = import.meta.env.VITE_ORDER_PAYMENT_PROVIDER === 'mercadopago' ? 'mercadopago' : 'asaas'
+const storefrontPaymentEnvironment = orderPaymentProvider === 'mercadopago'
+  ? (import.meta.env.VITE_MERCADOPAGO_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production')
+  : (import.meta.env.VITE_ASAAS_ENVIRONMENT === 'sandbox' ? 'sandbox' : 'production')
 
 async function rpc(name, args = {}) {
   if (!supabaseConfigured) throw new Error('O Supabase ainda não foi configurado.')
@@ -25,7 +28,12 @@ export async function callServer(name, data = {}) {
     })
   }
   if (name === 'appCheckout') {
-    const order = await rpc('checkout_order', { p_quote_id: data.quoteId, p_request_id: data.requestId })
+    const order = await rpc('checkout_order', {
+      p_quote_id: data.quoteId,
+      p_request_id: data.requestId,
+      p_provider: orderPaymentProvider,
+      p_payment_environment: storefrontPaymentEnvironment,
+    })
     if (['pix', 'credit_card'].includes(order?.paymentMethod) && order?.checkoutState === 'awaiting_payment') {
       return { ...order, ...await paymentGateway.createOrderPayment(order.orderId) }
     }
@@ -54,7 +62,7 @@ export async function callServer(name, data = {}) {
   if (name === 'appConfirmManualRefund') {
     return rpc('confirm_manual_refund', { p_order_id: data.orderId, p_proof: data.proof })
   }
-  if (name === 'appStorefront') return rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment })
+  if (name === 'appStorefront') return rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment, p_provider: orderPaymentProvider })
   if (name === 'appMyCompanies') {
     const rows = await rpc('my_restaurants')
     return (rows || []).map(row => ({
@@ -88,10 +96,10 @@ export async function callServer(name, data = {}) {
     return rpc('save_restaurant_settings', { p_restaurant_slug: companyId, p_data: settings })
   }
   if (name === 'appReadiness') {
-    const store = await rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment })
+    const store = await rpc('get_storefront', { p_slug: data.companyId || 'pratopronto', p_payment_environment: storefrontPaymentEnvironment, p_provider: orderPaymentProvider })
     return {
       companyId: data.companyId || 'pratopronto',
-      environment: 'production',
+      environment: storefrontPaymentEnvironment,
       liveEnabled: true,
       appCheck: true,
       paymentSecrets: ['pix', 'credit_card'].some(method => store?.methods?.includes(method)),
@@ -146,6 +154,6 @@ export function cartItems(lista) {
 export function checkoutUrl(value) {
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' && ['www.asaas.com','asaas.com','sandbox.asaas.com','www.asaas.com.br','asaas.com.br'].includes(url.hostname) && !url.username && !url.password ? url.href : null
+    return url.protocol === 'https:' && ['www.asaas.com','asaas.com','sandbox.asaas.com','www.asaas.com.br','asaas.com.br','www.mercadopago.com.br','mercadopago.com.br','www.mercadopago.com','mercadopago.com'].includes(url.hostname) && !url.username && !url.password ? url.href : null
   } catch { return null }
 }
