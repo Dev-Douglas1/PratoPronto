@@ -52,7 +52,6 @@ Deno.serve(async (request) => {
     url.searchParams.set("state",state);
     url.searchParams.set("code_challenge",challenge);
     url.searchParams.set("code_challenge_method","S256");
-    url.searchParams.set("scope","offline_access");
     return json({authorizationUrl:url.toString(),expiresInSeconds:600});
   } catch {
     return json({error:{message:"Não foi possível iniciar a conexão Mercado Pago."}},503);
