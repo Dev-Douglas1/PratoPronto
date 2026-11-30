@@ -47,9 +47,13 @@ Apply this migration only after reviewing it against the target project's curren
 - Seller token refresh and storage in Supabase Vault.
 - Provider-aware checkout and storefront migration.
 
+## Configuração de Webhooks no Mercado Pago
+
+Configure o endpoint `https://hllvhzzbkjmhxymuwqis.supabase.co/functions/v1/mercadopago-webhook` na aplicação Marketplace e habilite os eventos `payment` e `topic_chargebacks_wh`. O evento de chargeback é consultado em `/v1/chargebacks/{id}` usando o token OAuth do vendedor e o `X-Caller-Id`; o `coverage_applied` determina se a contestação foi ganha, perdida ou continua aberta. A assinatura deve ser a chave secreta de Webhooks da mesma aplicação.
+
 ## Still required before production
 
-- Refund endpoint and refund/chargeback webhook reconciliation.
+- Homologar estornos e ciclo de chargeback com contas de teste.
 - Sandbox end-to-end tests with an authorized seller and buyer account.
 - Confirm Marketplace/Split 1:1 eligibility with Mercado Pago.
 - Apply migrations and deploy functions only after SQL validation and secret configuration.
@@ -67,6 +71,6 @@ No real payment should be attempted until those pieces are implemented and sandb
 ## Limitações que permanecem
 
 - O estorno Mercado Pago ainda não foi integrado ao fluxo de atendimento. Não aprove estornos reais até existir a rotina idempotente e a conciliação do webhook de refund.
-- A elegibilidade comercial do marketplace/split 1:1 deve ser confirmada pelo Mercado Pago.
+- A elegibilidade comercial do marketplace/split 1:1 deve ser confirmada pelo Mercado Pago. Para Split 1:1, a documentação oficial exige conta de vendedor com KYC nível 6, aplicação configurada como Marketplace e OAuth; a comissão de marketplace é aplicada após a taxa do Mercado Pago. Em reembolsos, o valor é debitado proporcionalmente do vendedor e do marketplace, e o vendedor precisa ter saldo suficiente para a parte dele.
 - A integração não foi implantada nem testada contra credenciais de Sandbox. A branch e a PR contêm apenas código para revisão.
 - A mensalidade SaaS de R$ 49,90 permanece no Asaas.
