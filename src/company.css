@@ -424,3 +424,27 @@
   .company-selector { margin: 8px 0 14px; }
   .pilot-app .company-orders { grid-template-columns: 1fr; }
 }
+
+
+/* Visão geral do painel empresarial */
+.company-overview { display: grid; gap: 22px; }
+.company-overview .company-stats { margin-bottom: 0; }
+.company-overview-columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
+.company-overview .company-panel { background: #fff; border: 1px solid #e5e7df; border-radius: 12px; padding: 20px; min-width: 0; }
+.company-overview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.company-overview-heading p, .company-overview-shortcuts > p { margin: 0 0 3px; color: #777e6e; font-size: 12px; }
+.company-overview-heading h2, .company-overview-shortcuts h2 { margin: 0; color: #20251b; font-size: 18px; }
+.company-overview-heading a { color: #74620a; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.company-overview-order { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 14px; align-items: center; padding: 13px 0; border-top: 1px solid #edf0e7; }
+.company-overview-order > div { display: grid; gap: 2px; min-width: 0; }
+.company-overview-order > div strong { font-size: 12px; }
+.company-overview-order > div span { color: #747b6c; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-overview-order > b { font-size: 13px; white-space: nowrap; }
+.company-overview-empty { color: #747b6c; font-size: 13px; padding: 14px 0 4px; }
+.company-overview-shortcuts { display: grid; gap: 10px; }
+.company-overview-shortcuts h2 { margin-bottom: 5px; }
+.company-overview-shortcuts a { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 9px 11px; border: 1px solid #e5e7df; border-radius: 9px; color: #303728; font-size: 12px; font-weight: 650; }
+.company-overview-shortcuts a > span { flex: 1; }
+.company-overview-shortcuts a:hover { background: #fff9d9; border-color: #e6cf4c; }
+@media (max-width: 1000px) { .company-overview-columns { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .company-overview-order { grid-template-columns: minmax(0,1fr) auto; gap: 8px; } .company-overview-order > b { grid-column: 1 / -1; } }
