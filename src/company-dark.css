@@ -58,3 +58,11 @@
   .company-topbar { background: #1c2a3b; }
   .company-content { background: #17212d; }
 }
+
+.company-overview .company-panel { background: #223247; border-color: #3a506a; }
+.company-overview-heading h2, .company-overview-shortcuts h2, .company-overview-order > div strong, .company-overview-order > b { color: #f2f6fc; }
+.company-overview-heading p, .company-overview-shortcuts > p, .company-overview-order > div span, .company-overview-empty { color: #b4c5d9; }
+.company-overview-heading a { color: #f5d928; }
+.company-overview-order { border-color: #3a506a; }
+.company-overview-shortcuts a { background: #2b3e55; border-color: #49617d; color: #edf3fb; }
+.company-overview-shortcuts a:hover { background: #49452b; border-color: #b49b22; }
