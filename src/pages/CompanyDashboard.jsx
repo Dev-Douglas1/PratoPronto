@@ -96,7 +96,7 @@ export default function CompanyDashboard() {
   const permissions = activeCompany?.permissions || []
   const can = permission => permissions.includes(permission)
   const visibleTabs = tabs.filter(([id]) => {
-    if (id === 'dashboard') return can('orders:read') || can('catalog:manage') || can('company:manage') || can('team:manage')
+    if (id === 'dashboard') return can('orders:read')
     if (['pedidos','entregas','concluidos'].includes(id)) return can('orders:read')
     if (['promocoes','cardapio'].includes(id)) return can('catalog:manage')
     if (id === 'avaliacoes') return can('reviews:reply')
