@@ -27,11 +27,11 @@ import '../company-dark.css'
 import InstallApp from '../components/InstallApp.jsx'
 
 const tabs = [
-  ['pedidos', 'Pedidos', 'orders'], ['entregas', 'Entregas', 'delivery'], ['concluidos', 'Concluídos', 'check'],
+  ['dashboard', 'Visão geral', 'orders'], ['pedidos', 'Pedidos', 'orders'], ['entregas', 'Entregas', 'delivery'], ['concluidos', 'Concluídos', 'check'],
   ['promocoes', 'Ofertas', 'tag'], ['avaliacoes', 'Avaliações', 'star'], ['cardapio', 'Cardápio', 'menu'], ['equipe', 'Equipe', 'orders'], ['atendimento', 'Atendimento', 'chat'], ['auditoria', 'Auditoria', 'check'], ['configuracoes', 'Configurações', 'menu'],
 ]
-const mobileTabs = ['pedidos', 'entregas', 'promocoes', 'cardapio']
-const headings = { promocoes: ['Descontos e campanhas do restaurante', 'Ofertas e promoções'], configuracoes: ['Horários, entrega e pagamentos', 'Configurações da empresa'], pedidos: ['Acompanhe e atualize cada etapa', 'Pedidos em processo'], entregas: ['Organize a saída dos pedidos', 'Central de entregas'], concluidos: ['Histórico do restaurante', 'Pedidos concluídos'], avaliacoes: ['Opinião dos seus clientes', 'Avaliações dos clientes'], cardapio: ['Preços e itens disponíveis', 'Produtos e disponibilidade'], equipe: ['Equipe interna e contatos de entrega', 'Equipe da empresa'], atendimento: ['Cancelamentos e reembolsos', 'Central de atendimento'], auditoria: ['Alterações críticas da operação', 'Auditoria da empresa'] }
+const mobileTabs = ['dashboard', 'pedidos', 'entregas', 'promocoes', 'cardapio']
+const headings = { dashboard: ['Resumo da operação do estabelecimento', 'Visão geral'], promocoes: ['Descontos e campanhas do restaurante', 'Ofertas e promoções'], configuracoes: ['Horários, entrega e pagamentos', 'Configurações da empresa'], pedidos: ['Acompanhe e atualize cada etapa', 'Pedidos em processo'], entregas: ['Organize a saída dos pedidos', 'Central de entregas'], concluidos: ['Histórico do restaurante', 'Pedidos concluídos'], avaliacoes: ['Opinião dos seus clientes', 'Avaliações dos clientes'], cardapio: ['Preços e itens disponíveis', 'Produtos e disponibilidade'], equipe: ['Equipe interna e contatos de entrega', 'Equipe da empresa'], atendimento: ['Cancelamentos e reembolsos', 'Central de atendimento'], auditoria: ['Alterações críticas da operação', 'Auditoria da empresa'] }
 const hour = value => new Date(timestampMillis(value)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const date = value => new Date(timestampMillis(value)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 function Status({ value }) { return <span className={'company-status status-' + normalizeOrderStatus(value)}><i />{orderStatusLabel(value)}</span> }
@@ -88,7 +88,7 @@ function ProductEditor({ product, setting, onSave, busy }) {
 export default function CompanyDashboard() {
   // Dashboard real: nenhum modo de demonstração pode conceder permissões.
   const demo = false
-  const { aba = 'pedidos' } = useParams()
+  const { aba = 'dashboard' } = useParams()
   const navigate = useNavigate()
   const { usuario, sair, conferirVerificacaoEmail } = useUser()
   const { staffCompanies, activeCompanyId, activeCompany, selectCompany } = useCompany()
@@ -96,6 +96,7 @@ export default function CompanyDashboard() {
   const permissions = activeCompany?.permissions || []
   const can = permission => permissions.includes(permission)
   const visibleTabs = tabs.filter(([id]) => {
+    if (id === 'dashboard') return can('orders:read') || can('catalog:manage') || can('company:manage') || can('team:manage')
     if (['pedidos','entregas','concluidos'].includes(id)) return can('orders:read')
     if (['promocoes','cardapio'].includes(id)) return can('catalog:manage')
     if (id === 'avaliacoes') return can('reviews:reply')
@@ -106,7 +107,7 @@ export default function CompanyDashboard() {
     return true
   })
   const data = useCompanyData(companyId)
-  const tabState = companyTabState(data.sources, aba)
+  const tabState = companyTabState(data.sources, aba === 'dashboard' ? 'pedidos' : aba)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('todos')
   const [selected, setSelected] = useState(null)
@@ -191,7 +192,24 @@ export default function CompanyDashboard() {
         <div className="company-page-heading"><div><p>{headings[aba][0]}</p><h1>{headings[aba][1]}</h1></div>{demo && ['pedidos', 'entregas', 'concluidos'].includes(aba) ? <button className="company-button primary" type="button" onClick={() => { data.simulate(); navigate(base + '/pedidos'); setNotice({ text: 'Novo pedido fictício recebido.' }) }}>+ Simular novo pedido</button> : <span className="today-label">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}</div>
         {['pedidos', 'entregas', 'concluidos'].includes(aba) && <section className="company-stats" aria-label="Resumo dos pedidos carregados"><div className="stat-highlight"><span>Novos pedidos<Icon name="orders" /></span><strong>{count(pending)}</strong><small>Aguardando aceite</small></div><div><span>Na cozinha<Icon name="clock" /></span><strong>{count(preparing)}</strong><small>Em preparo</small></div><div><span>Para entregar<Icon name="delivery" /></span><strong>{count(deliveries)}</strong><small>Prontos ou a caminho</small></div><div><span>Avaliações<Icon name="star" /></span><strong>{!fresh('reviews') ? '—' : rating}<em> / 5</em></strong><small>{count(data.reviews.length, 'reviews')} recebidas</small></div></section>}
         {notice && <div className={notice.error ? 'company-alert' : 'company-notice'} role={notice.error ? 'alert' : 'status'}>{notice.text}</div>}
-        {tabState.error ? <div className="company-empty" role="alert"><h2>Não foi possível carregar esta área</h2><p>{tabState.error}</p><div className="inline-actions"><button className="company-button primary" type="button" onClick={refreshSession} disabled={busy}>{busy ? 'Atualizando…' : 'Atualizar acesso'}</button><Link className="company-button secondary" to={base + '/configuracoes'}>Abrir configurações</Link></div><details className="company-permission-help"><summary>Como conferir as permissões do Supabase</summary><p>Confirme que sua conta está com e-mail verificado e cadastrada em <code>restaurant_members</code> na empresa correta. As permissões desta área são aplicadas pelas políticas RLS do Supabase.</p><p>Se o acesso continuar bloqueado, atualize a sessão e confira a função do membro.</p></details></div> : tabState.loading ? <div className="company-empty" role="status">Carregando esta área…</div> : <>
+        {{aba === 'dashboard' ? <section className="company-overview" aria-label="Visão geral da empresa">
+            <div className="company-stats" aria-label="Indicadores atuais">
+              <div className="stat-highlight"><span>Novos pedidos<Icon name="orders" /></span><strong>{count(pending)}</strong><small>Aguardando aceite</small></div>
+              <div><span>Em preparo<Icon name="clock" /></span><strong>{count(preparing)}</strong><small>Na cozinha</small></div>
+              <div><span>Em entrega<Icon name="delivery" /></span><strong>{count(deliveries)}</strong><small>Prontos ou a caminho</small></div>
+              <div><span>Avaliação média<Icon name="star" /></span><strong>{!fresh('reviews') ? '—' : rating}<em> / 5</em></strong><small>{count(data.reviews.length, 'reviews')} avaliações</small></div>
+            </div>
+            <div className="company-overview-columns">
+              <section className="company-panel company-overview-recent">
+                <div className="company-overview-heading"><div><p>Movimentação recente</p><h2>Últimos pedidos</h2></div><Link to={base + '/pedidos'}>Ver pedidos ↗</Link></div>
+                {fresh('orders') && data.orders.length ? data.orders.slice(0, 4).map(order => <div className="company-overview-order" key={order.id}><div><strong>#{order.id.slice(-8)}</strong><span>{order.cliente?.nome || 'Cliente'}</span></div><Status value={order.status} /><b>{money(order.total)}</b></div>) : <p className="company-overview-empty">{fresh('orders') ? 'Os pedidos recebidos aparecerão aqui.' : 'Os pedidos serão exibidos quando a conexão for confirmada.'}</p>}
+              </section>
+              <section className="company-panel company-overview-shortcuts">
+                <p>Gerenciamento</p><h2>Acessos rápidos</h2>
+                {visibleTabs.filter(([id]) => ['pedidos','cardapio','promocoes','equipe','configuracoes'].includes(id)).map(([id,label,icon]) => <NavLink key={id} to={base + '/' + id}><Icon name={icon} /><span>{label}</span><Icon name="arrow" size={17} /></NavLink>)}
+              </section>
+            </div>
+          </section> : tabState.error ? <div className="company-empty" role="alert"><h2>Não foi possível carregar esta área</h2><p>{tabState.error}</p><div className="inline-actions"><button className="company-button primary" type="button" onClick={refreshSession} disabled={busy}>{busy ? 'Atualizando…' : 'Atualizar acesso'}</button><Link className="company-button secondary" to={base + '/configuracoes'}>Abrir configurações</Link></div><details className="company-permission-help"><summary>Como conferir as permissões do Supabase</summary><p>Confirme que sua conta está com e-mail verificado e cadastrada em <code>restaurant_members</code> na empresa correta. As permissões desta área são aplicadas pelas políticas RLS do Supabase.</p><p>Se o acesso continuar bloqueado, atualize a sessão e confira a função do membro.</p></details></div> : tabState.loading ? <div className="company-empty" role="status">Carregando esta área…</div> : <>
           {aba === 'promocoes' && (companyId === DEFAULT_COMPANY_ID || demo ? <Promotions settings={data.settings} now={now} demo={demo} busy={blocked} feedback={notice?.error ? notice.text : ''} onSave={(id, offer) => act(() => data.promotion(id, offer), 'Promoção salva. A validade e o desconto serão aplicados no cardápio.')} /> : <div className="company-panel"><h2>Ofertas da empresa</h2><p>O cardápio multiempresa já aceita produtos próprios. A edição de promoções personalizadas será ligada a esses produtos em uma próxima etapa.</p></div>)}
           {aba === 'configuracoes' && <StoreSettings demo={demo} companyId={companyId} />}
           {aba === 'equipe' && !demo && <div className="company-team"><CompanyTeam companyId={companyId} actorRole={activeCompany?.role} actorId={usuario?.uid} /><CompanyPilotContacts companyId={companyId} /></div>}
